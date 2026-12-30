@@ -154,6 +154,8 @@ export interface OfflineStore {
   tray(): Promise<string[]>;
   setTray(ids: string[]): Promise<void>;
   notices(): Promise<SyncNotice[]>;
+  /** These things were undone: "Label … couldn't be used" (`label_unused`) about them goes. */
+  dropLabelNotices(thingIds: readonly string[]): Promise<void>;
   // ----- shared into Kept (D140) -----
   /** Keeps a share until it is kept as a capture or discarded; the same id replaces it. */
   putShared(share: SharedInto): Promise<void>;
@@ -413,6 +415,9 @@ export class MemoryStore implements OfflineStore {
   async dismissNotice(id: number) {
     this.noticeList = this.noticeList.filter((n) => n.id !== id);
   }
+  async dropLabelNotices(thingIds: readonly string[]) {
+    this.noticeList = this.noticeList.filter((n) => !labelNoticeOf(n, thingIds));
+  }
 
   async putShared(share: SharedInto) {
     this.shares.set(share.id, { ...share, files: [...share.files] });
@@ -623,6 +628,10 @@ export function queuedClaim(code: string, queue: Iterable<QueueEntry>): CodeHit 
   }
   return undefined;
 }
+
+/** A `label_unused` notice about one of these things. */
+export const labelNoticeOf = (n: Omit<SyncNotice, 'id'>, thingIds: readonly string[]): boolean =>
+  n.kind === 'label_unused' && thingIds.includes(n.result?.entity?.id ?? '');
 
 /** A re-issued Kept label's live target (`byCode`'s last step): the first legacy hit. */
 export function reissuedHit(hits: readonly LegacyHit[]): CodeHit | undefined {

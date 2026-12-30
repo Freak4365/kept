@@ -29,6 +29,7 @@ import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } fro
 import { Button, useLocale } from 'react-aria-components';
 import { getMe, setSuggestLocation } from '@/api/account';
 import { captureApi, captureKeys } from '@/api/capture/queries';
+import type { BatchUndoResult } from '@/api/capture/types';
 import type { ThingTag } from '@/api/inventory/types';
 import { keys as appKeys } from '@/api/queries';
 import type { Me } from '@/api/types';
@@ -137,7 +138,9 @@ export type CaptureScreenProps = {
   /** Re-read the snapshot when this fires (the sync engine's status). */
   subscribe?: (fn: () => void) => () => void;
   /** The server's batch undo; `captures/batches/:id/undo` by default. */
-  serverUndo?: (batchId: string) => Promise<unknown>;
+  serverUndo?: (batchId: string) => Promise<BatchUndoResult>;
+  /** After a batch undo: the sync engine re-reads the queue and the notices. */
+  onUndone?: () => void;
   // ----- the device, injectable -----
   camera?: CameraEnv;
   geo?: Geo | null;
@@ -209,6 +212,7 @@ export function CaptureScreen({
   onQueued,
   subscribe,
   serverUndo = captureApi.undoBatch,
+  onUndone,
   camera,
   geo = deviceGeo(),
   detect = nativeDetect(),
@@ -939,7 +943,10 @@ export function CaptureScreen({
             label: t`Undo`,
             onAction: () =>
               void undoBatch(store, id, keys, serverUndo).then(
-                () => toast({ title: t`Batch undone`, tone: 'ok' }),
+                () => {
+                  onUndone?.();
+                  toast({ title: t`Batch undone`, tone: 'ok' });
+                },
                 () =>
                   toast({
                     title: t`Couldn't undo the synced ones`,
@@ -997,6 +1004,7 @@ export function CaptureScreen({
               shots.map((s) => s.idempotencyKey),
               serverUndo,
             );
+            onUndone?.();
             toast({ title: t`Batch undone`, tone: 'ok' });
             setShots([]);
             setBatchId(newId());

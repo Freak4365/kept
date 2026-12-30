@@ -354,7 +354,8 @@ describe('the capture screen', () => {
   it('Done on the summary offers Undo for 10 s; captures still queued leave the phone', async () => {
     const store = await world();
     const serverUndo = vi.fn(async () => ({ trashed: [] }));
-    const { user, onExit } = await renderCapture({ store, serverUndo });
+    const onUndone = vi.fn();
+    const { user, onExit } = await renderCapture({ store, serverUndo, onUndone });
     await user.click(await shutter());
     await screen.findByText('1 captured');
     await user.click(screen.getByRole('button', { name: 'Done' }));
@@ -370,6 +371,8 @@ describe('the capture screen', () => {
     expect(await store.pending()).toEqual([]);
     // Nothing had reached the server, so nothing was asked of it.
     expect(serverUndo).not.toHaveBeenCalled();
+    // The status line reads the queue and the notices again.
+    expect(onUndone).toHaveBeenCalledTimes(1);
   });
 
   it('reads right to left in Arabic, with logical CSS only', async () => {

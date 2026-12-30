@@ -7,10 +7,12 @@
 import { newId, type QueueItem, type UpgraderTable } from '@kept/shared';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { capturePaths } from '@/api/capture/paths';
+import { captureApi } from '@/api/capture/queries';
 import { INV_IDS } from '@/api/inventory/mock/fixtures';
 import { inventoryPaths } from '@/api/inventory/paths';
 import { ownerScenario } from '@/api/mock/fixtures';
 import { createMockApi, type MockApi, MockReply } from '@/api/mock/server';
+import { undoBatch } from '@/components/capture/enqueue';
 import { makeDexieStore } from '@/test/dexie';
 import type { DexieStore } from './dexie-store';
 import { SyncEngine } from './sync-engine';
@@ -121,6 +123,29 @@ describe('the sync engine', () => {
     expect(printPending).toEqual([id]);
     await engine.dismissNotice(notices[0]?.id as number);
     expect(engine.getStatus().notices).toEqual([]);
+  });
+
+  it('undoing the batch takes the notice about its label off the status line (#765)', async () => {
+    const engine = engineFor();
+    const item = capture();
+    const payload = item.payload as { id: string; batchId: string };
+    await engine.enqueue({ ...item, payload: { ...payload, claimCode: 'ZX9ZX9' } }, []);
+    await engine.run();
+    expect(engine.getStatus().notices).toMatchObject([{ kind: 'label_unused' }]);
+    // Another kind of notice about the same thing isn't the undo's to take.
+    await store.addNotice({
+      kind: 'dropped',
+      result: {
+        clientId: 'x',
+        idempotencyKey: 'x',
+        outcome: 'dropped',
+        entity: { type: 'thing', id: payload.id },
+      },
+    });
+    await undoBatch(store, payload.batchId, [item.idempotencyKey], captureApi.undoBatch);
+    await engine.refresh();
+    expect(engine.getStatus().notices).toEqual([]);
+    expect(await store.notices()).toMatchObject([{ kind: 'dropped' }]);
   });
 
   it('pulls by watermark: the next run sends the cursor and types hash the last page left', async () => {

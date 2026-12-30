@@ -218,6 +218,34 @@ describe('undoBatch', () => {
     });
     expect(server).toHaveBeenCalledWith(BATCH);
   });
+
+  it('takes the "label couldn\'t be used" notice of a trashed thing with it, and no other (#765)', async () => {
+    const store = new MemoryStore();
+    const [trashed, kept] = [newId(), newId()];
+    const unused = (id: string, code: string) =>
+      store.addNotice({
+        kind: 'label_unused',
+        idempotencyKey: captureKey(id),
+        code,
+        result: {
+          clientId: id,
+          idempotencyKey: captureKey(id),
+          outcome: 'applied',
+          entity: { type: 'thing', id, shortCode: '7KQ4MB' },
+        },
+      });
+    await unused(trashed, 'BQNK4X');
+    await unused(kept, 'BQNK4Y');
+    const keys = [captureKey(trashed), captureKey(kept)];
+    // No connection: nothing was undone, so both still hold.
+    await expect(
+      undoBatch(store, BATCH, keys, () => Promise.reject(new Error('offline'))),
+    ).rejects.toThrow('offline');
+    expect(await store.notices()).toHaveLength(2);
+    // The server leaves a draft somebody has reviewed since: its notice still holds.
+    await undoBatch(store, BATCH, keys, async () => ({ trashed: [trashed] }));
+    expect(await store.notices()).toMatchObject([{ code: 'BQNK4Y' }]);
+  });
 });
 
 describe('the place chip and the mode strip', () => {

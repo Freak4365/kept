@@ -11,6 +11,7 @@
  *   on that capture's op when it is still in the queue, so it never outruns it.
  */
 import { type AttachmentRole, type CaptureMode, newId, type QueueItem } from '@kept/shared';
+import type { BatchUndoResult } from '@/api/capture/types';
 import { type CapturedImage, type Decode, fromFile, toLocalBlobs } from '@/camera/image';
 import type { LocalBlob, OfflineStore, SharedInto } from '@/offline/store';
 
@@ -210,16 +211,17 @@ export type BatchUndo = { unqueued: number; sentToServer: number };
 
 /**
  * "Undo this batch": captures the server has never seen leave the phone's queue;
- * the rest are undone by `captures/batches/:id/undo` (unreviewed drafts go to the trash).
+ * the rest are undone by `captures/batches/:id/undo` (unreviewed drafts go to the trash), and a
+ * notice that one of those couldn't have its label goes with it.
  */
 export async function undoBatch(
   store: OfflineStore,
   batchId: string,
   keys: readonly string[],
-  serverUndo: (batchId: string) => Promise<unknown>,
+  serverUndo: (batchId: string) => Promise<BatchUndoResult>,
 ): Promise<BatchUndo> {
   const removed = await store.unqueue([...keys]);
   const rest = keys.length - removed.length;
-  if (rest > 0) await serverUndo(batchId);
+  if (rest > 0) await store.dropLabelNotices((await serverUndo(batchId)).trashed);
   return { unqueued: removed.length, sentToServer: rest };
 }

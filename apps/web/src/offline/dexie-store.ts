@@ -43,6 +43,7 @@ import {
   type LegacyHit,
   type LegacySource,
   type LocalBlob,
+  labelNoticeOf,
   legacyCodesByThing,
   legacyKey,
   printedThings,
@@ -571,6 +572,10 @@ export class DexieStore implements SyncStore {
         .and((e) => e.state === 'dropped' || e.state === 'needs_review')
         .delete();
     });
+  }
+
+  async dropLabelNotices(thingIds: readonly string[]) {
+    await this.db.notices.filter((n) => labelNoticeOf(n, thingIds)).delete();
   }
 
   async clearOutdated() {

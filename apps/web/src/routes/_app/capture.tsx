@@ -133,7 +133,7 @@ function CapturePage() {
       onOpen={open}
       // One decoder for capture and Scan: native where it reads QR, else the lazy wasm.
       detect={appDetect()}
-      {...(engine ? { onQueued: () => engine.kick() } : {})}
+      {...(engine ? { onQueued: () => engine.kick(), onUndone: () => void engine.refresh() } : {})}
       {...(subscribe ? { subscribe } : {})}
       iphone={iphone}
       renderShare={
